@@ -19,7 +19,7 @@ export function RequireRole() {
   if (loading) return <LoadingScreen />;
   if (!user) return <Navigate to="/auth" replace />;
   if (!profile?.preferred_role) return <Navigate to="/choose-role" replace />;
-  if (profile.preferred_role === "observer" && ["/characters", "/dice", "/library", "/friends"].includes(location.pathname)) {
+  if (profile.preferred_role === "observer" && ["/characters", "/library", "/friends"].includes(location.pathname)) {
     return <Navigate to="/" replace />;
   }
   return <Outlet />;

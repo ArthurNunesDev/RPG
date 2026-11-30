@@ -406,3 +406,13 @@ html[data-theme="light"] .session-chat, html[data-theme="light"] .session-member
 html[data-theme="light"] .session-message p, html[data-theme="light"] .session-member-copy strong,
 html[data-theme="light"] .campaign-card-body p { color:#62584f; }
 html[data-theme="light"] .campaign-card-art { background:linear-gradient(145deg,#e6dac8,#cfc3b4); }
+
+/* Campanhas recentes no painel inicial */
+.dashboard-campaigns { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.dashboard-campaigns a { display: flex; align-items: center; gap: 12px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); background: var(--surface-raised); transition: border-color 150ms ease; }
+.dashboard-campaigns a:hover { border-color: rgba(201, 166, 107, 0.45); }
+.dashboard-campaigns a > svg { margin-left: auto; color: var(--muted); }
+.dashboard-campaign-icon { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 9px; color: var(--gold-bright); background: var(--gold-soft); }
+.dashboard-campaign-copy { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.dashboard-campaign-copy strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-campaign-copy small { color: var(--muted); font-size: 11px; }

@@ -19,6 +19,8 @@ export default function SessionMapViewer({ url, title, annotations, tokens = [],
   const lastViewportSyncRef = useRef(0);
 
   useEffect(() => {
+    // Enquanto o mestre arrasta o mapa, a posição local manda; ignorar o eco do servidor evita tremidas.
+    if (dragRef.current) return;
     setZoom(viewport?.zoom || 1);
     setOffset({ x: viewport?.x || 0, y: viewport?.y || 0 });
   }, [viewport?.zoom, viewport?.x, viewport?.y]);

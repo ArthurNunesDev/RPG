@@ -78,9 +78,9 @@ export default function DicePage({ campaignId: campaignIdProp = "", embedded = f
   }, [user?.id, campaignIdProp]);
 
 
-  const loadHistory = useCallback(async () => {
+  const loadHistory = useCallback(async (silent = false) => {
     if (!supabase || !user?.id) return;
-    setLoading(true); setError("");
+    if (!silent) { setLoading(true); setError(""); }
     try {
       let request = supabase.from("roll_history")
         .select("id, user_id, scope, formula, rolls, total, created_at, profiles(username)")
@@ -96,10 +96,23 @@ export default function DicePage({ campaignId: campaignIdProp = "", embedded = f
       setHistory(data ?? []);
     } catch (historyError) {
       setError(historyError instanceof Error ? historyError.message : "Não foi possível carregar o histórico.");
-    } finally { setLoading(false); }
+    } finally { if (!silent) setLoading(false); }
   }, [campaignId, scope, user?.id]);
 
   useEffect(() => { loadHistory(); }, [loadHistory]);
+
+  // No histórico da campanha, as rolagens dos outros participantes aparecem em tempo real.
+  useEffect(() => {
+    if (!supabase || scope !== "campaign" || !campaignId) return undefined;
+    let timer = 0;
+    const channel = supabase.channel(`dice-history:${campaignId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "roll_history", filter: `campaign_id=eq.${campaignId}` }, () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => { void loadHistory(true); }, 200);
+      })
+      .subscribe();
+    return () => { window.clearTimeout(timer); supabase.removeChannel(channel); };
+  }, [scope, campaignId, loadHistory]);
 
   function handleRoll() {
     if (!supabase || !user?.id || rolling || readOnly) return;
@@ -135,7 +148,7 @@ export default function DicePage({ campaignId: campaignIdProp = "", embedded = f
         total,
       }).select("id").single().then(({ error: insertError }) => {
         if (insertError) setError(insertError.message);
-        else loadHistory();
+        else loadHistory(true);
       });
     } catch (rollError) {
       setError(rollError instanceof Error ? rollError.message : "Não foi possível rolar os dados.");

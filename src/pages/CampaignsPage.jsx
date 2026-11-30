@@ -112,7 +112,7 @@ export default function CampaignsPage() {
       const matchesQuery = !normalizedQuery
         || campaign.title.toLocaleLowerCase("pt-BR").includes(normalizedQuery)
         || systemName.toLocaleLowerCase("pt-BR").includes(normalizedQuery)
-        || campaign.description.toLocaleLowerCase("pt-BR").includes(normalizedQuery);
+        || (campaign.description ?? "").toLocaleLowerCase("pt-BR").includes(normalizedQuery);
 
       return matchesFilter && matchesQuery;
     });
@@ -131,7 +131,7 @@ export default function CampaignsPage() {
     setEditingId(campaign.id);
     setForm({
       title: campaign.title,
-      description: campaign.description,
+      description: campaign.description ?? "",
       gameSystemId: campaign.game_system_id,
       status: campaign.status,
     });

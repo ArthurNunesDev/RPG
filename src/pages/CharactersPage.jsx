@@ -241,12 +241,17 @@ export default function CharactersPage() {
         sheet: sheet && typeof sheet === "object" && !Array.isArray(sheet) ? sheet : {},
       };
 
+      const original = characters.find((item) => item.id === editingId);
+      const campaignChanged = Boolean(editingId) && (original?.campaign_id ?? "") !== (form.campaignId || "");
+      const approvalStatus = form.campaignId ? (isNpc || campaign?.role === "gm" ? "approved" : "pending") : "not_submitted";
+      // Ao trocar de campanha, a ficha precisa passar de novo pela aprovação do mestre da nova campanha.
+      const updatePayload = campaignChanged ? { ...payload, campaign_approval_status: approvalStatus } : payload;
       const request = editingId
-        ? supabase.from("characters").update(payload).eq("id", editingId)
+        ? supabase.from("characters").update(updatePayload).eq("id", editingId)
         : supabase.from("characters").insert({
           ...payload,
           owner_id: user.id,
-          campaign_approval_status: form.campaignId ? (isNpc || campaign?.role === "gm" ? "approved" : "pending") : "not_submitted",
+          campaign_approval_status: approvalStatus,
         });
 
       const { data, error: saveError } = await request.select("id").single();

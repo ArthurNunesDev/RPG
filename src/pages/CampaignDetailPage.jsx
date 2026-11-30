@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, AudioLines, Check, Copy, Eye, ImagePlus, Map, Music2, Play, Plus, Radio, Save, Trash2, Users, Volume2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Copy, Eye, EyeOff, ImagePlus, Map, Music2, Play, Plus, Trash2, Users, Volume2 } from "lucide-react";
 import { supabase } from "../lib/supabase.js";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import DicePage from "./DicePage.jsx";
@@ -34,9 +34,10 @@ export default function CampaignDetailPage() {
   const role = useMemo(() => campaign?.campaign_members?.find((member) => member.user_id === user?.id)?.role ?? null, [campaign?.campaign_members, user?.id]);
   const isGm = role === "gm";
 
-  const loadCampaign = useCallback(async () => {
+  const loadCampaign = useCallback(async (silent = false) => {
     if (!supabase || !user?.id || !campaignId) return;
-    setLoading(true); setError("");
+    // Recargas em segundo plano não mostram a tela de carregamento (que desmontaria o player de áudio).
+    if (!silent) { setLoading(true); setError(""); }
     try {
       const { data: campaignData, error: campaignError } = await supabase.from("campaigns")
         .select("id, owner_id, title, description, status, game_systems(name), campaign_members(user_id,role)")
@@ -60,7 +61,7 @@ export default function CampaignDetailPage() {
       setMaps(mapResult.data ?? []); setTracks(trackResult.data ?? []); setPlayback(playbackResult.data ?? null);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Não foi possível abrir a campanha.");
-    } finally { setLoading(false); }
+    } finally { if (!silent) setLoading(false); }
   }, [campaignId,user?.id]);
 
   useEffect(() => { loadCampaign(); }, [loadCampaign]);
@@ -68,8 +69,8 @@ export default function CampaignDetailPage() {
   useEffect(() => {
     if (!supabase || !campaignId) return undefined;
     const channel = supabase.channel(`campaign-detail:${campaignId}`)
-      .on("postgres_changes",{event:"*",schema:"public",table:"campaign_maps",filter:`campaign_id=eq.${campaignId}`},loadCampaign)
-      .on("postgres_changes",{event:"*",schema:"public",table:"campaign_tracks",filter:`campaign_id=eq.${campaignId}`},loadCampaign)
+      .on("postgres_changes",{event:"*",schema:"public",table:"campaign_maps",filter:`campaign_id=eq.${campaignId}`},()=>loadCampaign(true))
+      .on("postgres_changes",{event:"*",schema:"public",table:"campaign_tracks",filter:`campaign_id=eq.${campaignId}`},()=>loadCampaign(true))
       .on("postgres_changes",{event:"*",schema:"public",table:"campaign_playback",filter:`campaign_id=eq.${campaignId}`},(payload)=>setPlayback(payload.new ?? null))
       .subscribe();
     return () => { supabase.removeChannel(channel); };
@@ -144,7 +145,7 @@ export default function CampaignDetailPage() {
       if (uploadError) throw uploadError;
       const { error: insertError } = await supabase.from("campaign_maps").insert({campaign_id:campaignId,created_by:user.id,title:mapTitle.trim(),storage_path:path});
       if (insertError) { await supabase.storage.from("campaign-assets").remove([path]); throw insertError; }
-      setMapTitle(""); formElement.reset(); setNotice("Mapa salvo na biblioteca da campanha."); await loadCampaign();
+      setMapTitle(""); formElement.reset(); setNotice("Mapa salvo na biblioteca da campanha."); await loadCampaign(true);
     } catch (uploadError) { setError(uploadError instanceof Error ? uploadError.message : "Não foi possível salvar o mapa."); }
     finally { setUploading(""); }
   }
@@ -162,7 +163,7 @@ export default function CampaignDetailPage() {
       if (uploadError) throw uploadError;
       const { error: insertError } = await supabase.from("campaign_tracks").insert({campaign_id:campaignId,created_by:user.id,title:trackTitle.trim(),storage_path:path});
       if (insertError) { await supabase.storage.from("campaign-assets").remove([path]); throw insertError; }
-      setTrackTitle(""); formElement.reset(); setNotice("Trilha sonora adicionada."); await loadCampaign();
+      setTrackTitle(""); formElement.reset(); setNotice("Trilha sonora adicionada."); await loadCampaign(true);
     } catch (uploadError) { setError(uploadError instanceof Error ? uploadError.message : "Não foi possível salvar a trilha."); }
     finally { setUploading(""); }
   }
@@ -182,7 +183,7 @@ export default function CampaignDetailPage() {
         .update({ is_visible: !item.is_visible }).eq("id",item.id).eq("campaign_id",campaignId);
       if (updateError) { setError(updateError.message); return; }
     }
-    await loadCampaign();
+    await loadCampaign(true);
   }
 
   async function removeAsset(table,item) {
@@ -196,7 +197,7 @@ export default function CampaignDetailPage() {
     if (table === "campaign_tracks" && selectedTrack === item.id) setSelectedTrack("");
     const storagePath = data?.storage_path || item.storage_path;
     const { error: storageError } = await supabase.storage.from("campaign-assets").remove([storagePath]);
-    await loadCampaign();
+    await loadCampaign(true);
     if (storageError) setError(`${item.title} foi removido, mas o arquivo não pôde ser excluído: ${storageError.message}`);
     else setNotice(`${item.title} removido.`);
   }
@@ -255,13 +256,13 @@ export default function CampaignDetailPage() {
     {activeTab==="music" && <section className="campaign-resource-section">
       <div className="campaign-resource-heading"><div><p className="eyebrow">AMBIENTAÇÃO SONORA</p><h2>Trilhas sonoras</h2><p>{isGm?"Prepare as músicas e controle o que toca para os jogadores.":"A trilha sonora escolhida pelo mestre será reproduzida aqui."}</p></div></div>
       {isGm && <form className="panel campaign-upload-form" onSubmit={uploadTrack}><label><span>Nome da trilha</span><input value={trackTitle} onChange={(event)=>setTrackTitle(event.target.value)} maxLength={100} placeholder="Ex.: Exploração da masmorra" required/></label><label className="campaign-file-input"><AudioLines size={17}/><span>Selecionar áudio</span><input name="trackFile" type="file" accept="audio/*" required/></label><button className="button button-primary" type="submit" disabled={uploading==="track"}>{uploading==="track"?"Enviando...":"Adicionar trilha"}</button></form>}
-      <div className="campaign-track-list">{visibleTracks.map((track)=> <article className="panel campaign-track-row" key={track.id}><span className="campaign-track-icon"><Music2 size={18}/></span><div className="campaign-track-copy"><strong>{track.title}</strong><small>{playback?.track_id===track.id && playback?.is_playing?"Tocando agora":"Trilha preparada"}</small></div>{isGm && <button className="button button-secondary" type="button" onClick={()=>playTrack(track)}><Play size={14}/> Tocar</button>}{isGm && <button className="icon-button" type="button" title={track.is_visible?"Ocultar dos jogadores":"Liberar para jogadores"} onClick={()=>toggleVisibility("campaign_tracks",track)}><Eye size={15}/></button>}{isGm && <button className="icon-button" type="button" aria-label="Excluir trilha" onClick={()=>removeAsset("campaign_tracks",track)}><Trash2 size={15}/></button>}</article>)}</div>
+      <div className="campaign-track-list">{visibleTracks.map((track)=> <article className="panel campaign-track-row" key={track.id}><span className="campaign-track-icon"><Music2 size={18}/></span><div className="campaign-track-copy"><strong>{track.title}</strong><small>{playback?.track_id===track.id && playback?.is_playing?"Tocando agora":"Trilha preparada"}</small></div>{isGm && <button className="button button-secondary" type="button" onClick={()=>playTrack(track)}><Play size={14}/> Tocar</button>}{isGm && <button className="icon-button" type="button" title={track.is_visible?"Visível aos jogadores — clique para ocultar":"Oculta — clique para liberar aos jogadores"} aria-label={track.is_visible?"Ocultar dos jogadores":"Liberar para jogadores"} onClick={()=>toggleVisibility("campaign_tracks",track)}>{track.is_visible?<Eye size={15}/>:<EyeOff size={15}/>}</button>}{isGm && <button className="icon-button" type="button" aria-label="Excluir trilha" onClick={()=>removeAsset("campaign_tracks",track)}><Trash2 size={15}/></button>}</article>)}</div>
       {!visibleTracks.length && <div className="panel campaign-resource-empty"><Music2 size={25}/><strong>{isGm?"Nenhuma trilha adicionada ainda":"O mestre ainda não liberou trilhas sonoras."}</strong></div>}
       <div className="panel campaign-audio-player"><div className="campaign-track-icon"><Volume2 size={19}/></div><div className="campaign-track-copy"><strong>{currentTrack?.title ?? "Nenhuma trilha selecionada"}</strong><small>{playback?.is_playing?"Reprodução sincronizada da campanha":"Aguardando o mestre selecionar uma trilha"}</small></div>{isGm && <button className="button button-secondary" type="button" disabled={!playback?.track_id} onClick={()=>setPlaybackState(!playback?.is_playing)}>{playback?.is_playing?"Pausar":"Retomar"}</button>}{playback?.is_playing && <button className="button button-secondary" type="button" onClick={()=>audioRef.current?.play().catch(()=>setError("Não foi possível iniciar o áudio."))}>Ativar áudio</button>}</div>
     </section>}
 
     {activeTab==="dice" && <DicePage campaignId={campaignId} embedded readOnly={role==="observer"}/>}
-    <footer className="campaign-detail-footer"><span><ShieldCheckIcon/> Acesso restrito aos participantes desta campanha</span>{session && <Link className="button button-secondary" to={`/tabletop/${session.id}`}>Abrir chat e participantes <ArrowLeft size={14}/></Link>}</footer>
+    <footer className="campaign-detail-footer"><span><ShieldCheckIcon/> Acesso restrito aos participantes desta campanha</span>{session && <Link className="button button-secondary" to={`/tabletop/${session.id}`}>Abrir sala da sessão <ArrowRight size={14}/></Link>}</footer>
   </section>;
 }
 

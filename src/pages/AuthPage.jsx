@@ -7,7 +7,7 @@ import { useAuth } from "../contexts/AuthContext.jsx";
 function readableError(message = "") {
   if (/invalid login credentials/i.test(message)) return "E-mail ou senha incorretos.";
   if (/user already registered/i.test(message)) return "Este e-mail já possui uma conta.";
-  if (/password should be at least/i.test(message)) return "A senha precisa ter pelo menos 6 caracteres.";
+  if (/password should be at least/i.test(message)) return "A senha precisa ter pelo menos 8 caracteres.";
   if (/email not confirmed/i.test(message)) return "Confirme seu e-mail antes de entrar.";
   return message || "Não foi possível concluir a operação.";
 }
@@ -117,7 +117,7 @@ export default function AuthPage() {
           {!isReset && (
             <label className="auth-field">
               <span>Senha</span>
-              <span className="auth-input-wrap"><KeyRound size={17} /><input type={showPassword ? "text" : "password"} autoComplete={isSignup || isUpdate ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} required placeholder="Mínimo de 6 caracteres" /><button className="auth-visibility" type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>
+              <span className="auth-input-wrap"><KeyRound size={17} /><input type={showPassword ? "text" : "password"} autoComplete={isSignup || isUpdate ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} minLength={isSignup || isUpdate ? 8 : undefined} required placeholder={isSignup || isUpdate ? "Mínimo de 8 caracteres" : "Sua senha"} /><button className="auth-visibility" type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>
             </label>
           )}
           {mode === "login" && <button className="auth-text-button auth-forgot" type="button" onClick={() => { setMode("reset"); setError(""); setNotice(""); }}>Esqueci minha senha</button>}

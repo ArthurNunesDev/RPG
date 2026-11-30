@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Clock3, Copy, UserPlus, Users, X, Search, ShieldCheck, Wifi, WifiOff, Moon } from "lucide-react";
+import { Check, Clock3, Copy, UserPlus, Users, X, Search, Wifi, WifiOff, Moon } from "lucide-react";
 import { supabase } from "../lib/supabase.js";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import "../styles/friends.css";
@@ -92,7 +92,13 @@ export default function FriendsPage() {
       if (!target) throw new Error("Nenhuma conta foi encontrada com esse ID.");
       if (target === user.id) throw new Error("Você não pode adicionar a si mesmo.");
       const already = friendships.find((item) => [item.requester_id,item.addressee_id].includes(target));
-      if (already) throw new Error("Já existe uma solicitação ou amizade com essa conta.");
+      if (already?.status === "accepted") throw new Error("Vocês já são amigos.");
+      if (already?.status === "pending") throw new Error(already.requester_id === user.id ? "Você já enviou uma solicitação para essa conta." : "Essa pessoa já enviou uma solicitação para você. Aceite-a abaixo.");
+      if (already) {
+        // Uma solicitação recusada não deve bloquear a pessoa para sempre: remove o registro antigo e envia de novo.
+        const { error: cleanupError } = await supabase.from("friendships").delete().eq("id", already.id);
+        if (cleanupError) throw cleanupError;
+      }
       const { error: insertError } = await supabase.from("friendships").insert({ requester_id: user.id, addressee_id: target });
       if (insertError) throw insertError;
       setFriendCode(""); setNotice("Solicitação enviada."); await load();
@@ -138,13 +144,17 @@ export default function FriendsPage() {
     <section className="friends-id-card panel"><div><p className="eyebrow">SEU ID DE AMIGO</p><strong>{ownCode || "--------"}</strong><span>Compartilhe esse código para receber solicitações.</span></div><button className="button button-secondary" type="button" onClick={copyCode} disabled={!ownCode}>{copied ? <Check size={15}/> : <Copy size={15}/>} {copied ? "Copiado" : "Copiar ID"}</button></section>
     <form className="friends-add panel" onSubmit={sendRequest}><div className="friends-add-copy"><UserPlus size={19}/><div><strong>Adicionar amigo</strong><span>Digite o ID de 8 caracteres da outra pessoa.</span></div></div><input value={friendCode} onChange={(event) => setFriendCode(event.target.value.replace(/[^a-z0-9]/gi,"").toUpperCase())} maxLength={8} placeholder="ID DO AMIGO" aria-label="ID do amigo"/><button className="button button-primary" type="submit" disabled={submitting || friendCode.length !== 8}>{submitting ? "Enviando..." : "Enviar solicitação"}</button></form>
     {notice && <p className="friends-notice" role="status">{notice}</p>}{error && <p className="friends-error" role="alert">{error}</p>}
-    {incoming.length > 0 && <section className="friends-section"><div className="friends-section-heading"><h2>Solicitações recebidas</h2><span>{incoming.length}</span></div>{incoming.map((item) => <div className="friend-row panel" key={item.id}><div className="friend-avatar">{item.requester?.username?.[0]?.toUpperCase() ?? "?"}</div><div className="friend-copy"><strong>@{item.requester?.username ?? "aventureiro"}</strong><small>Quer adicionar você</small></div><button className="button button-primary" onClick={() => respondRequest(item,"accepted")}><Check size={14}/> Aceitar</button><button className="icon-button" aria-label="Recusar solicitação" onClick={() => respondRequest(item,"declined")}><X size={15}/></button></div>)}</section>}
-    {outgoing.length > 0 && <section className="friends-section"><div className="friends-section-heading"><h2>Solicitações enviadas</h2><span>{outgoing.length}</span></div>{outgoing.map((item) => <div className="friend-row panel" key={item.id}><div className="friend-avatar">{item.addressee?.username?.[0]?.toUpperCase() ?? "?"}</div><div className="friend-copy"><strong>@{item.addressee?.username ?? "aventureiro"}</strong><small>Aguardando resposta</small></div><Clock3 size={15}/></div>)}</section>}
+    {incoming.length > 0 && <section className="friends-section"><div className="friends-section-heading"><h2>Solicitações recebidas</h2><span>{incoming.length}</span></div>{incoming.map((item) => <div className="friend-row panel" key={item.id}><FriendAvatar person={item.requester} /><div className="friend-copy"><strong>@{item.requester?.username ?? "aventureiro"}</strong><small>Quer adicionar você</small></div><button className="button button-primary" onClick={() => respondRequest(item,"accepted")}><Check size={14}/> Aceitar</button><button className="icon-button" aria-label="Recusar solicitação" onClick={() => respondRequest(item,"declined")}><X size={15}/></button></div>)}</section>}
+    {outgoing.length > 0 && <section className="friends-section"><div className="friends-section-heading"><h2>Solicitações enviadas</h2><span>{outgoing.length}</span></div>{outgoing.map((item) => <div className="friend-row panel" key={item.id}><FriendAvatar person={item.addressee} /><div className="friend-copy"><strong>@{item.addressee?.username ?? "aventureiro"}</strong><small>Aguardando resposta</small></div><Clock3 size={15}/></div>)}</section>}
     <section className="friends-section"><div className="friends-section-heading"><h2>Meus amigos</h2><span>{friends.length}</span></div><div className="friends-toolbar"><label><Search size={15}/><input value={lookup} onChange={(event) => setLookup(event.target.value)} placeholder="Buscar amigos..." aria-label="Buscar amigos"/></label></div>
       {loading ? <div className="friends-empty panel">Carregando amigos...</div> : sorted.length ? <div className="friends-list">{sorted.map((item) => {
         const isRequester = item.requester_id === user.id; const person = isRequester ? item.addressee : item.requester; const id = isRequester ? item.addressee_id : item.requester_id; const record = presence[id]; const status = presenceFor(record);
-        return <article className="friend-row panel" key={item.id}><div className="friend-avatar">{person?.username?.[0]?.toUpperCase() ?? "?"}</div><div className="friend-copy"><strong>@{person?.username ?? "aventureiro"}</strong><small>{statusIcon(status)} <span className={`friend-status friend-status--${status}`}>{statusLabel(status)}</span> · {status === "offline" ? timeAgo(record?.last_seen_at) : status === "inactive" ? "Sem atividade recente" : "Ativo agora"}</small></div><button className="icon-button friend-remove" type="button" aria-label={`Remover @${person?.username ?? "amigo"}`} onClick={() => removeFriend(item)}><X size={15}/></button></article>;
+        return <article className="friend-row panel" key={item.id}><FriendAvatar person={person} /><div className="friend-copy"><strong>@{person?.username ?? "aventureiro"}</strong><small>{statusIcon(status)} <span className={`friend-status friend-status--${status}`}>{statusLabel(status)}</span> · {status === "offline" ? timeAgo(record?.last_seen_at) : status === "inactive" ? "Sem atividade recente" : "Ativo agora"}</small></div><button className="icon-button friend-remove" type="button" aria-label={`Remover @${person?.username ?? "amigo"}`} onClick={() => removeFriend(item)}><X size={15}/></button></article>;
       })}</div> : <div className="friends-empty panel"><Users size={24}/><strong>{lookup ? "Nenhum amigo encontrado" : "Sua lista ainda está vazia"}</strong><span>Adicione alguém usando o ID de amigo.</span></div>}
     </section>
   </section>;
+}
+
+function FriendAvatar({ person }) {
+  return <div className="friend-avatar">{person?.avatar_url ? <img src={person.avatar_url} alt="" /> : person?.username?.[0]?.toUpperCase() ?? "?"}</div>;
 }

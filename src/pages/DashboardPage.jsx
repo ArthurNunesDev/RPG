@@ -1,6 +1,7 @@
+import { useEffect, useState } from "react";
 import { ArrowUpRight, BookOpen, Eye, Sparkles, Swords, UserRound, Crown, Users } from "lucide-react";
 import { Link } from "react-router-dom";
-import { isSupabaseConfigured } from "../lib/supabase.js";
+import { isSupabaseConfigured, supabase } from "../lib/supabase.js";
 import { useAuth } from "../contexts/AuthContext.jsx";
 
 const roleContent = {
@@ -42,8 +43,20 @@ const roleContent = {
 };
 
 export default function DashboardPage() {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const role = profile?.preferred_role ?? "player";
+  const [recent, setRecent] = useState(null);
+
+  useEffect(() => {
+    if (!supabase || !user?.id) return undefined;
+    let active = true;
+    supabase.from("campaigns")
+      .select("id, owner_id, title, status, updated_at, game_systems(name)")
+      .order("updated_at", { ascending: false })
+      .limit(4)
+      .then(({ data, error }) => { if (active) setRecent(error ? [] : data ?? []); });
+    return () => { active = false; };
+  }, [user?.id]);
   const content = roleContent[role] ?? roleContent.player;
   const PrimaryIcon = content.primary.icon;
 
@@ -71,7 +84,7 @@ export default function DashboardPage() {
           <Link className="button button-primary" to={content.primary.to}><PrimaryIcon size={17} /> {content.primary.label} <ArrowUpRight size={16} /></Link>
         </div>
         <div className="hero-art" aria-hidden="true"><div className="hero-sun" /><div className="hero-mountain hero-mountain--back" /><div className="hero-mountain hero-mountain--front" /><div className="hero-castle"><Swords size={74} strokeWidth={0.8} /></div></div>
-        <div className="hero-index">01 <span>/</span> 04</div>
+        
       </section>
 
       <section className="section-block">
@@ -90,7 +103,7 @@ export default function DashboardPage() {
       <section className="bottom-grid">
         <div className="panel panel-empty">
           <div className="panel-heading"><div><p className="eyebrow">{role === "observer" ? "SESSÕES" : "SUA JORNADA"}</p><h2>{role === "observer" ? "Campanhas disponíveis" : role === "gm" ? "Campanhas recentes" : "Campanhas em andamento"}</h2></div><Link to="/campaigns" className="text-link">Ver mais <ArrowUpRight size={14} /></Link></div>
-          <div className="empty-state"><div className="empty-icon">{role === "observer" ? <Eye size={23} /> : <BookOpen size={23} />}</div><h3>{role === "observer" ? "Nenhuma campanha disponível ainda" : "Sua primeira história ainda está por vir"}</h3><p>{role === "observer" ? "Quando você receber acesso, as campanhas disponíveis aparecerão aqui." : "Quando você criar ou entrar em uma campanha, ela aparecerá aqui."}</p><Link to={role === "observer" ? "/tabletop" : "/campaigns"} className="button button-secondary">{"Ver campanhas"}</Link></div>
+          {recent === null ? <div className="empty-state"><p>Carregando campanhas...</p></div> : recent.length ? <ul className="dashboard-campaigns">{recent.map((campaign) => <li key={campaign.id}><Link to={`/campaigns/${campaign.id}`}><span className="dashboard-campaign-icon">{campaign.owner_id === user?.id ? <Crown size={16} /> : <Swords size={16} />}</span><span className="dashboard-campaign-copy"><strong>{campaign.title}</strong><small>{campaign.game_systems?.name ?? "Sistema"} · {campaign.owner_id === user?.id ? "Você é o mestre" : "Participando"}</small></span><ArrowUpRight size={15} /></Link></li>)}</ul> : <div className="empty-state"><div className="empty-icon">{role === "observer" ? <Eye size={23} /> : <BookOpen size={23} />}</div><h3>{role === "observer" ? "Nenhuma campanha disponível ainda" : "Sua primeira história ainda está por vir"}</h3><p>{role === "observer" ? "Quando você receber acesso, as campanhas disponíveis aparecerão aqui." : "Quando você criar ou entrar em uma campanha, ela aparecerá aqui."}</p><Link to="/campaigns" className="button button-secondary">{"Ver campanhas"}</Link></div>}
         </div>
         <aside className="panel setup-panel">
           <div className="setup-icon"><Users size={21} /></div><p className="eyebrow">SEU PERFIL</p><h2>{role === "gm" ? "O destino do mundo está em suas mãos." : role === "observer" ? "Assista. Descubra. Acompanhe." : "Sua próxima grande história espera por você."}</h2>

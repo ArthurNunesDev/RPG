@@ -40,7 +40,7 @@ export function AuthProvider({ children }) {
     let active = true;
     let currentUserId = null;
 
-    async function loadProfile(userId, authRevision) {
+    async function loadProfile(userId, authRevision, silent = false) {
       const requestRevision = ++profileRequestRef.current;
       try {
         const nextProfile = await fetchProfileData(userId);
@@ -49,7 +49,8 @@ export function AuthProvider({ children }) {
         setProfileError("");
       } catch (error) {
         if (!active || authRevision !== authRevisionRef.current || requestRevision !== profileRequestRef.current) return;
-        setProfile(null);
+        // Numa recarga silenciosa mantém o perfil atual em vez de derrubar o usuário para a escolha de papel.
+        if (!silent) setProfile(null);
         setProfileError(error instanceof Error ? error.message : "Não foi possível carregar o perfil.");
       } finally {
         if (active && authRevision === authRevisionRef.current && requestRevision === profileRequestRef.current) {
@@ -63,6 +64,13 @@ export function AuthProvider({ children }) {
       setSession(nextSession);
 
       if (nextUserId === currentUserId && !forceProfileReload) return;
+
+      // O Supabase reemite SIGNED_IN ao voltar para a aba. Para o mesmo usuário, atualiza o perfil
+      // em segundo plano: mostrar a tela de carregamento desmontaria a página (sessão, mapa, áudio).
+      if (nextUserId && nextUserId === currentUserId) {
+        void loadProfile(nextUserId, authRevisionRef.current, true);
+        return;
+      }
 
       currentUserId = nextUserId;
       authRevisionRef.current += 1;

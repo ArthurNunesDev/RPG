@@ -11,6 +11,7 @@ import PresenceTracker from "../components/PresenceTracker.jsx";
 import SessionMapViewer from "../components/SessionMapViewer.jsx";
 import CombatPanel from "../components/CombatPanel.jsx";
 import CharacterSheetEditor, { createCharacterSheet } from "../components/CharacterSheetEditor.jsx";
+import CampaignSoundtrack from "../components/CampaignSoundtrack.jsx";
 import DicePage from "./DicePage.jsx";
 import "../styles/session.css";
 import "../styles/characters.css";
@@ -169,7 +170,7 @@ export default function SessionPage() {
         { data: mapTokenData, error: mapTokenError },
       ] = await Promise.all([
         supabase.functions.invoke("realm-sessions", { body: { action: "info", sessionId } }),
-        supabase.from("session_messages").select("id, session_id, author_id, content, created_at").eq("session_id", sessionId).order("created_at", { ascending: true }).limit(100),
+        supabase.from("session_messages").select("id, session_id, author_id, content, created_at").eq("session_id", sessionId).order("created_at", { ascending: false }).limit(150),
         supabase.from("session_map_states").select("session_id, campaign_id, active_map_id, is_open, allow_player_movement, view_zoom, view_offset_x, view_offset_y, updated_at").eq("session_id", sessionId).maybeSingle(),
         supabase.from("session_map_access_requests").select("id, session_id, campaign_id, map_id, user_id, status, requested_at").eq("session_id", sessionId).order("requested_at", { ascending: false }),
         supabase.from("session_map_annotations").select("id, session_id, map_id, annotation_type, payload, created_at").eq("session_id", sessionId).order("created_at", { ascending: true }),
@@ -187,7 +188,8 @@ export default function SessionPage() {
       const currentCampaignId = currentSession.campaignId || currentSession.campaign_id || "";
       setSession(currentSession);
       setCampaignId(currentCampaignId);
-      setMessages(messageData ?? []);
+      // Busca as mensagens mais recentes e as exibe em ordem cronológica.
+      setMessages((messageData ?? []).slice().reverse());
       setMapState(mapStateData ?? null);
       setMapRequests(mapRequestData ?? []);
       setMapAnnotations(mapAnnotationData ?? []);
@@ -226,6 +228,29 @@ export default function SessionPage() {
   }, [sessionId, user?.id]);
 
   useEffect(() => { loadSession(false); }, [loadSession]);
+
+  // Recarrega apenas a camada do mapa (estado, pedidos, anotações e tokens). Essas tabelas mudam
+  // com muita frequência (arrastar o mapa, mover tokens) e não precisam recarregar a sala inteira.
+  const loadMapLayer = useCallback(async () => {
+    if (!supabase || !sessionId) return;
+    const [stateResult, requestResult, annotationResult, tokenResult] = await Promise.all([
+      supabase.from("session_map_states").select("session_id, campaign_id, active_map_id, is_open, allow_player_movement, view_zoom, view_offset_x, view_offset_y, updated_at").eq("session_id", sessionId).maybeSingle(),
+      supabase.from("session_map_access_requests").select("id, session_id, campaign_id, map_id, user_id, status, requested_at").eq("session_id", sessionId).order("requested_at", { ascending: false }),
+      supabase.from("session_map_annotations").select("id, session_id, map_id, annotation_type, payload, created_at").eq("session_id", sessionId).order("created_at", { ascending: true }),
+      supabase.from("session_map_tokens").select("id, session_id, campaign_id, map_id, character_id, owner_id, x, y, characters(name)").eq("session_id", sessionId),
+    ]);
+    if (!stateResult.error) setMapState(stateResult.data ?? null);
+    if (!requestResult.error) setMapRequests(requestResult.data ?? []);
+    if (!annotationResult.error) setMapAnnotations(annotationResult.data ?? []);
+    if (!tokenResult.error) setMapTokens(tokenResult.data ?? []);
+  }, [sessionId]);
+
+  const mapReloadTimerRef = useRef(0);
+  const scheduleMapReload = useCallback(() => {
+    window.clearTimeout(mapReloadTimerRef.current);
+    mapReloadTimerRef.current = window.setTimeout(() => { void loadMapLayer(); }, 150);
+  }, [loadMapLayer]);
+  useEffect(() => () => window.clearTimeout(mapReloadTimerRef.current), []);
   
   useEffect(() => {
     let active = true;
@@ -325,13 +350,13 @@ export default function SessionPage() {
     const channel = supabase.channel("room-resources:" + campaignId)
       .on("postgres_changes", { event: "*", schema: "public", table: "campaign_maps", filter: "campaign_id=eq." + campaignId }, () => loadSession(true))
       .on("postgres_changes", { event: "*", schema: "public", table: "characters", filter: "campaign_id=eq." + campaignId }, () => loadSession(true))
-      .on("postgres_changes", { event: "*", schema: "public", table: "session_map_access_requests", filter: "campaign_id=eq." + campaignId }, () => loadSession(true))
-      .on("postgres_changes", { event: "*", schema: "public", table: "session_map_states", filter: "session_id=eq." + sessionId }, () => loadSession(true))
-      .on("postgres_changes", { event: "*", schema: "public", table: "session_map_annotations", filter: "session_id=eq." + sessionId }, () => loadSession(true))
-      .on("postgres_changes", { event: "*", schema: "public", table: "session_map_tokens", filter: "session_id=eq." + sessionId }, () => loadSession(true))
+      .on("postgres_changes", { event: "*", schema: "public", table: "session_map_access_requests", filter: "campaign_id=eq." + campaignId }, scheduleMapReload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "session_map_states", filter: "session_id=eq." + sessionId }, scheduleMapReload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "session_map_annotations", filter: "session_id=eq." + sessionId }, scheduleMapReload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "session_map_tokens", filter: "session_id=eq." + sessionId }, scheduleMapReload)
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [campaignId, sessionId, loadSession]);
+  }, [campaignId, sessionId, loadSession, scheduleMapReload]);
 
   useEffect(() => {
     if (!supabase || !user?.id || !sessionId) return undefined;
@@ -517,7 +542,7 @@ export default function SessionPage() {
     const { error: stateError } = await stateQuery;
     if (stateError) { setError(stateError.message); return; }
     setNotice(closing ? "Mapa fechado para os participantes." : "Mapa aberto. Os participantes podem solicitar acesso.");
-    await loadSession(true);
+    await loadMapLayer();
   }
 
   async function handleRequestMapAccess(item) {
@@ -525,14 +550,14 @@ export default function SessionPage() {
     if (mapRequests.some((request) => request.map_id === item.id && request.user_id === user.id && ["pending", "approved"].includes(request.status))) return;
     const { error: requestError } = await supabase.from("session_map_access_requests").insert({ session_id: sessionId, campaign_id: campaignId, map_id: item.id, user_id: user.id, status: "pending" });
     if (requestError) setError(requestError.message);
-    else { setNotice("Solicitação enviada ao mestre."); await loadSession(true); }
+    else { setNotice("Solicitação enviada ao mestre."); await loadMapLayer(); }
   }
 
   async function handleDecideMapAccess(request, status) {
     if (!supabase || !isGm || !["approved", "rejected"].includes(status)) return;
     const { error: decisionError } = await supabase.from("session_map_access_requests").update({ status, decided_at: new Date().toISOString(), decided_by: user.id }).eq("id", request.id);
     if (decisionError) setError(decisionError.message);
-    else { setNotice(status === "approved" ? "Acesso ao mapa aprovado." : "Solicitação de acesso recusada."); await loadSession(true); }
+    else { setNotice(status === "approved" ? "Acesso ao mapa aprovado." : "Solicitação de acesso recusada."); await loadMapLayer(); }
   }
 
   async function handleMapViewportChange(viewport) {
@@ -577,7 +602,7 @@ export default function SessionPage() {
     if (insertError) setError("Não foi possível adicionar o personagem ao mapa: " + insertError.message);
     else {
       setNotice(character.name + " foi adicionado ao mapa.");
-      await loadSession(true);
+      await loadMapLayer();
     }
   }
 
@@ -752,6 +777,7 @@ export default function SessionPage() {
           ))}
         </nav>
         <div className="room-sidebar-bottom">
+          {campaignId && <CampaignSoundtrack campaignId={campaignId} isGm={isGm} userId={user?.id} />}
           <div className="room-online-summary"><span className="room-online-indicator" />{onlineIds.length} online agora</div>
           <button className="room-leave-button" type="button" onClick={() => setShowLeaveDialog(true)} disabled={Boolean(busyAction)}>
             <LogOut size={15} />{busyAction === "leave" ? "Saindo..." : "Sair da sessão"}
@@ -889,16 +915,17 @@ export default function SessionPage() {
         <section className="panel room-leave-dialog" role="alertdialog" aria-modal="true" aria-labelledby="room-leave-title" aria-describedby="room-leave-description">
           <div className="room-leave-dialog-icon"><LogOut size={22} /></div>
           <span className="eyebrow">{isGm ? "AÇÃO DO MESTRE" : "SESSÃO DA CAMPANHA"}</span>
-          <h2 id="room-leave-title">{isGm ? "Você não pode sair desta sessão" : "Sair desta sessão?"}</h2>
+          <h2 id="room-leave-title">{isGm ? "Sair da sala da sessão?" : "Sair desta sessão?"}</h2>
           <p id="room-leave-description">{isGm
-            ? "Como mestre responsável por esta mesa, você precisa encerrá-la antes de sair. Isso evita deixar os participantes em uma sessão sem gerenciamento."
+            ? "Como mestre, você continua dono da mesa. A sala permanece aberta com o mesmo PIN e os jogadores mantêm o acesso; volte quando quiser."
             : "Você deixará a mesa virtual, mas continuará fazendo parte da campanha. Seu personagem, suas fichas e o histórico da aventura permanecerão salvos."}</p>
           <div className="room-leave-details">
             <div><Users size={16} /><span><strong>{session.campaignTitle || "Campanha"}</strong><small>{isGm ? "A mesa continuará vinculada a você." : "Os outros participantes continuarão na sessão."}</small></span></div>
-            <div><Shield size={16} /><span><strong>{isGm ? "Sessão sob sua responsabilidade" : "Seu progresso será preservado"}</strong><small>{isGm ? "Encerre a sessão para liberar a saída do mestre." : "O PIN continuará ativo e você poderá retornar quando quiser."}</small></span></div>
+            <div><Shield size={16} /><span><strong>{isGm ? "Nada é perdido" : "Seu progresso será preservado"}</strong><small>{isGm ? "Mapas, fichas, combate e chat ficam salvos na campanha." : "O PIN continuará ativo e você poderá retornar quando quiser."}</small></span></div>
           </div>
           <div className="room-dialog-actions">
-            <button className="button button-secondary" type="button" onClick={() => setShowLeaveDialog(false)} disabled={Boolean(busyAction)}>{isGm ? "Entendi" : "Permanecer na sessão"}</button>
+            <button className="button button-secondary" type="button" onClick={() => setShowLeaveDialog(false)} disabled={Boolean(busyAction)}>{isGm ? "Ficar na sala" : "Permanecer na sessão"}</button>
+            {isGm && <Link className="button button-primary" to={"/campaigns/" + (campaignId || "")}><ArrowLeft size={15} /> Voltar à campanha</Link>}
             {!isGm && <button className="button room-leave-confirm" type="button" onClick={handleLeaveSession} disabled={Boolean(busyAction)}>{busyAction === "leave" ? "Saindo..." : <><LogOut size={15} /> Sair da sessão</>}</button>}
           </div>
         </section>

@@ -68,93 +68,24 @@
 @media(max-width:520px){.room-leave-dialog{padding:21px}.room-leave-dialog h2{font-size:22px}.room-leave-dialog .room-dialog-actions{flex-direction:column-reverse}.room-leave-dialog .room-dialog-actions button{width:100%;justify-content:center}}
 
 
-/* Turn-based combat workspace */
-.room-combat-system{display:flex;flex-direction:column;gap:16px}
-.room-combat-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:17px;border:1px solid rgba(201,166,107,.18);border-radius:12px;background:linear-gradient(115deg,rgba(201,166,107,.075),rgba(255,255,255,.015) 62%)}
-.room-combat-toolbar h3{margin:5px 0 6px;color:#eee6d9;font:20px "Marcellus",Georgia,serif}
-.room-combat-toolbar p{margin:0;color:#99939b;font-size:10px;line-height:1.6}
-.room-combat-toolbar-actions{display:flex;gap:7px;flex-wrap:wrap}
-.room-combat-toolbar-actions .button,.room-combat-toolbar>.button{flex:0 0 auto}
-.room-combat-empty{display:flex;min-height:190px;align-items:center;justify-content:center;flex-direction:column;gap:9px;padding:24px;text-align:center;color:#c9a46f}
-.room-combat-empty strong{color:#e8e0d4;font:17px "Marcellus",Georgia,serif}
-.room-combat-empty p,.room-combat-empty small{max-width:420px;margin:0;color:#99939b;font-size:10px;line-height:1.6}
-.room-combat-status{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;border:1px solid rgba(201,166,107,.22);border-radius:9px;background:rgba(201,166,107,.07);color:#c9a46f}
-.room-combat-status span{display:flex;align-items:center;gap:7px;font-size:10px}
-.room-combat-status strong{color:#eee6d9;font-size:12px}
-.room-combat-status em{padding:5px 8px;border-radius:5px;color:#a9d1a7;background:rgba(91,153,94,.13);font-size:9px;font-style:normal}
-.room-combatant-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.room-combatant{display:flex;min-width:0;align-items:center;gap:11px;padding:12px;border-color:rgba(255,255,255,.07);background:rgba(255,255,255,.018)}
-.room-combatant.active{border-color:rgba(201,166,107,.48);background:linear-gradient(110deg,rgba(201,166,107,.12),rgba(255,255,255,.025))}
-.room-combatant-order{display:grid;width:28px;height:28px;flex:0 0 auto;place-items:center;border:1px solid rgba(201,166,107,.24);border-radius:7px;color:#d9b77f;font:14px "Marcellus",Georgia,serif}
-.room-combatant-info{display:flex;min-width:0;flex:1;flex-direction:column;gap:4px}
-.room-combatant-info>strong{overflow:hidden;color:#e8e0d4;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
-.room-combatant-info>small{color:#99939b;font-size:8px}
-.room-combatant>svg{flex:0 0 auto;color:#c9a46f}
-.room-combatant-hp{height:5px;overflow:hidden;border-radius:99px;background:rgba(255,255,255,.09)}
-.room-combatant-hp span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#914747,#c77a65)}
-.room-combat-log{padding:15px}
-.room-combat-log .room-battle-heading{margin-bottom:8px}
-.room-combat-log p{display:flex;gap:12px;margin:0;padding:9px 0;border-top:1px solid rgba(255,255,255,.06);color:#c9c1b6;font-size:10px;line-height:1.5}
-.room-combat-log p time{flex:0 0 auto;color:#8e8790;font-size:9px}
-.room-combat-log>small{color:#928b93;font-size:9px}
-@media(max-width:760px){.room-combat-toolbar{align-items:stretch;flex-direction:column}.room-combat-toolbar-actions{width:100%}.room-combat-toolbar-actions .button{flex:1}.room-combatant-list{grid-template-columns:1fr}}
 
 
-/* Expanded turn and action management */
-.room-combat-notice{margin:0;padding:10px 13px;border:1px solid rgba(111,166,117,.28);border-radius:8px;background:rgba(73,130,80,.1);color:#b9d8b5;font-size:10px}
-.room-combat-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,.85fr);gap:14px;align-items:start}
-.room-combat-main,.room-combat-side{display:flex;min-width:0;flex-direction:column;gap:13px}
-.room-combatant.blocked{opacity:.55;border-style:dashed}
-.room-combatant-controls{display:flex;flex-wrap:wrap;gap:2px;margin-left:auto}
-.room-combat-admin,.room-player-actions,.room-combat-requests{display:flex;flex-direction:column;gap:12px;padding:15px}
-.room-combat-admin .room-battle-heading h3,.room-player-actions h3,.room-combat-requests .room-battle-heading h3{margin:4px 0 0;color:#e8e0d4;font:16px "Marcellus",Georgia,serif}
-.room-combat-admin .room-battle-heading>svg{color:#c9a46f}
-.room-combat-field{display:flex;min-width:0;flex-direction:column;gap:5px}
-.room-combat-field>span,.room-combat-actions-row label>span{color:#a9a1a9;font-size:9px}
-.room-combat-field select,.room-combat-actions-row input,.room-combat-actions-row select{width:100%;min-width:0;padding:9px 10px;border:1px solid rgba(255,255,255,.12);border-radius:7px;background:#17151b;color:#e8e0d4;font:11px inherit}
-.room-combat-actions-row{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
-.room-combat-actions-row label{display:flex;min-width:90px;flex:1;flex-direction:column;gap:5px}
-.room-combat-actions-row>.button{flex:0 0 auto}
-.room-combat-action-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.room-combat-action-cards article{display:flex;min-width:0;align-items:flex-start;justify-content:space-between;gap:8px;padding:11px;border:1px solid rgba(201,166,107,.17);border-radius:8px;background:rgba(255,255,255,.025)}
-.room-combat-action-cards article>div{min-width:0}
-.room-combat-action-cards strong,.room-combat-requests article strong{display:block;color:#e8e0d4;font-size:10px}
-.room-combat-action-cards small,.room-combat-requests article small{display:block;margin-top:4px;color:#c9a46f;font-size:8px}
-.room-combat-action-cards p{margin:6px 0 0;color:#9b949c;font-size:9px;line-height:1.5}
-.room-combat-requests article{display:flex;flex-direction:column;gap:5px;padding:10px 0;border-top:1px solid rgba(255,255,255,.07)}
-.room-combat-requests article>div{display:flex;gap:6px;margin-top:5px}
-.room-combat-requests article>div .button{flex:1;justify-content:center}
-.room-combat-log{min-width:0}
-.room-combat-log p{overflow-wrap:anywhere}
 .sheet-combat-action{grid-column:1/-1;padding:13px;border:1px solid rgba(201,166,107,.2);border-radius:9px;background:rgba(0,0,0,.12)}
 .sheet-combat-action-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
 .sheet-combat-action-heading strong{color:#e8e0d4;font-size:11px}
 .sheet-combat-action-heading .button{padding:5px 8px;font-size:9px}
 .character-sheet-section--combat-actions>.button{margin-top:8px}
-@media(max-width:900px){.room-combat-layout{grid-template-columns:1fr}.room-combat-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.room-combat-log{grid-column:1/-1}}
-@media(max-width:640px){.room-combat-side{display:flex}.room-combat-action-cards{grid-template-columns:1fr}.room-combatant{flex-wrap:wrap}.room-combatant-controls{width:100%;justify-content:flex-end}.room-combat-actions-row{align-items:stretch;flex-direction:column}.room-combat-actions-row label,.room-combat-actions-row>.button{width:100%}}
 
-.room-combat-conditions{color:#d8b67c!important;overflow-wrap:anywhere}
-.room-combatant.blocked .room-combatant-order{border-color:rgba(191,102,102,.35);color:#cf8d8d}
 
 .room-map-token-controls{display:flex;align-items:flex-end;gap:9px;flex-wrap:wrap}.room-map-token-controls .room-field{min-width:min(260px,100%);flex:1}.room-map-token-controls .room-field select{width:100%;min-height:36px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:7px;color:var(--text);background:#17161c;font-size:10px}.room-map-token{pointer-events:none}.room-map-token circle{fill:#27232a;stroke:#e5b96f;stroke-width:4;filter:drop-shadow(0 3px 6px rgba(0,0,0,.65))}.room-map-token text{fill:#fff1d6;font:700 20px sans-serif;pointer-events:none}.room-map-token .room-map-token-name{fill:#fff1d6;font:700 13px sans-serif;paint-order:stroke;stroke:#171820;stroke-width:4px;stroke-linejoin:round}.room-map-token.movable{pointer-events:all;cursor:grab}.room-map-token.movable:active{cursor:grabbing}.room-map-canvas.token-interactive svg{pointer-events:auto;user-select:none}
 
 
-/* Categorized character picker in combat */
-.room-combat-character-picker{display:flex;flex-direction:column;gap:11px;padding:13px;border:1px solid rgba(201,166,107,.2);border-radius:9px;background:rgba(255,255,255,.018)}
-.room-combat-character-picker-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.room-combat-character-picker-heading>div,.room-combat-character-group>header{display:flex;flex-direction:column;gap:4px}
-.room-combat-character-picker-heading strong,.room-combat-character-group>header strong{color:#e8e0d4;font-size:10px}
-.room-combat-character-picker-heading small,.room-combat-character-group>header small{color:#99939b;font-size:8px}
-.room-combat-character-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.room-combat-character-group{display:flex;min-width:0;flex-direction:column;gap:8px;padding:11px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:rgba(0,0,0,.12)}
-.room-combat-character-group>header{padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.08)}
-.room-combat-player-group{display:flex;flex-direction:column;gap:6px;padding-top:7px}
-.room-combat-player-group h4{margin:0;color:#c9a46f;font-size:9px;font-weight:600}
-.room-combat-character-option{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:8px;border:1px solid rgba(255,255,255,.06);border-radius:7px;background:rgba(255,255,255,.025)}
-.room-combat-character-option>div{display:flex;min-width:0;flex-direction:column;gap:4px}
-.room-combat-character-option strong{overflow:hidden;color:#e8e0d4;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
-.room-combat-character-option small{color:#99939b;font-size:8px;line-height:1.4}
-.room-combat-character-option .button{min-height:29px;padding:0 9px;font-size:8px}
-.room-combat-character-empty{margin:0;color:#918b94;font-size:9px;line-height:1.5}
-@media(max-width:760px){.room-combat-character-groups{grid-template-columns:1fr}.room-combat-character-picker-heading{align-items:flex-start;flex-direction:column}.room-combat-character-picker-heading .button{width:100%;justify-content:center}}
+
+/* Trilha sonora na sala da sessão */
+.room-soundtrack{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:9px 10px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-raised)}
+.room-soundtrack-icon{display:grid;width:28px;height:28px;flex:0 0 auto;place-items:center;border-radius:8px;color:var(--gold-bright);background:var(--gold-soft)}
+.room-soundtrack-copy{display:flex;min-width:0;flex:1;flex-direction:column;gap:1px}
+.room-soundtrack-copy small{color:var(--muted);font-size:9px;letter-spacing:.06em;text-transform:uppercase}
+.room-soundtrack-copy strong{overflow:hidden;color:var(--text);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.room-soundtrack .icon-button{width:28px;height:28px}
+.room-soundtrack-button{display:inline-flex;align-items:center;gap:4px;padding:5px 8px;border:1px solid var(--gold);border-radius:7px;color:var(--gold-bright);background:var(--gold-soft);font-size:10px;font-weight:700;cursor:pointer}
