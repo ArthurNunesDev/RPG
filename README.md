@@ -40,14 +40,14 @@ npm run dev
 
 ## Banco de dados
 
-As migrações em `supabase/migrations/` recriam o banco do zero, em ordem. Para aplicar as novas no projeto publicado:
+As migrações em `supabase/migrations/` recriam o banco do zero, em ordem, e correspondem 1:1 ao histórico do projeto publicado. Para aplicar as pendentes:
 
 ```bash
 supabase link --project-ref ktklhzngmtmgexzpofms
-supabase db push --include-all
+supabase db push
 ```
 
-`--include-all` é necessário porque `20261113022300_record_character_campaign_approval_columns.sql` registra objetos que já existiam no banco publicado mas nunca tinham sido versionados. Esse arquivo é condicional e não altera nada onde os objetos já existem.
+O projeto está no plano gratuito do Supabase, que **pausa após cerca de 7 dias sem uso**. Quando isso acontece, o site mostra "Failed to fetch" ao entrar. Para voltar, use "Restore project" no painel do Supabase.
 
 Para publicar a Edge Function:
 
