@@ -89,3 +89,9 @@
 .room-soundtrack-copy strong{overflow:hidden;color:var(--text);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 .room-soundtrack .icon-button{width:28px;height:28px}
 .room-soundtrack-button{display:inline-flex;align-items:center;gap:4px;padding:5px 8px;border:1px solid var(--gold);border-radius:7px;color:var(--gold-bright);background:var(--gold-soft);font-size:10px;font-weight:700;cursor:pointer}
+
+/* Borracha do mapa */
+.room-map-canvas.erasing svg{cursor:crosshair}
+.room-map-canvas.erasing [data-annotation-id],.room-map-canvas.erasing [data-token-id]{cursor:pointer}
+.room-map-canvas.erasing [data-annotation-id]:hover{opacity:.45}
+.room-map-canvas.erasing polyline[data-annotation-id]{stroke-width:10px}

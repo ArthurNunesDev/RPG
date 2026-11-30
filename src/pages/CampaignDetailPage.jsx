@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, AudioLines, Copy, Eye, EyeOff, ImagePlus, Map, Music2, Play, Plus, Trash2, Users, Volume2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Copy, Crown, Eye, EyeOff, ImagePlus, Map, Music2, Play, Plus, Swords, Trash2, UserMinus, UserRoundCheck, Users, Volume2 } from "lucide-react";
 import { supabase } from "../lib/supabase.js";
+import { invokeRealmSessions } from "../lib/realmSessions.js";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import DicePage from "./DicePage.jsx";
 import "../styles/campaign-detail.css";
@@ -30,9 +31,12 @@ export default function CampaignDetailPage() {
   const [trackTitle, setTrackTitle] = useState("");
   const [selectedTrack, setSelectedTrack] = useState("");
   const [pinCopied, setPinCopied] = useState(false);
+  const [removedMembers, setRemovedMembers] = useState([]);
+  const [memberBusy, setMemberBusy] = useState("");
 
   const role = useMemo(() => campaign?.campaign_members?.find((member) => member.user_id === user?.id)?.role ?? null, [campaign?.campaign_members, user?.id]);
   const isGm = role === "gm";
+  const memberNames = useMemo(() => new globalThis.Map((session?.members ?? []).map((member) => [member.userId, member.displayName])), [session?.members]);
 
   const loadCampaign = useCallback(async (silent = false) => {
     if (!supabase || !user?.id || !campaignId) return;
@@ -45,9 +49,7 @@ export default function CampaignDetailPage() {
       if (campaignError) throw campaignError;
       if (!campaignData.campaign_members?.some((member) => member.user_id === user.id)) throw new Error("Você não participa desta campanha.");
       setCampaign(campaignData);
-      const { data: sessionData, error: sessionError } = await supabase.functions.invoke("realm-sessions", { body: { action: "campaign", campaignId } });
-      if (sessionError && !sessionData?.error) throw sessionError;
-      if (sessionData?.error && !sessionData.error.toLowerCase().includes("ainda não possui")) throw new Error(sessionData.error);
+      const sessionData = await invokeRealmSessions({ action: "campaign", campaignId });
       setSession(sessionData?.session ?? null);
 
       const [mapResult, trackResult, playbackResult] = await Promise.all([
@@ -118,9 +120,7 @@ export default function CampaignDetailPage() {
     if (!supabase || !isGm || creatingSession) return;
     setCreatingSession(true); setError(""); setNotice("");
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("realm-sessions",{body:{action:"create",campaignId}});
-      if (invokeError) throw invokeError;
-      if (data?.error) throw new Error(data.error);
+      const data = await invokeRealmSessions({ action: "create", campaignId });
       setSession(data.session); setNotice("Sessão criada. O PIN já está disponível para compartilhar.");
     } catch (createError) { setError(createError instanceof Error ? createError.message : "Não foi possível criar a sessão."); }
     finally { setCreatingSession(false); }
@@ -221,6 +221,46 @@ export default function CampaignDetailPage() {
     if (updateError) setError(updateError.message);
   }
 
+  const loadRemovedMembers = useCallback(async () => {
+    if (!supabase || !isGm || !campaignId) { setRemovedMembers([]); return; }
+    const { data, error: listError } = await supabase.rpc("list_removed_campaign_members", { p_campaign_id: campaignId });
+    setRemovedMembers(listError ? [] : data ?? []);
+  }, [isGm, campaignId]);
+
+  useEffect(() => { if (activeTab === "members") void loadRemovedMembers(); }, [activeTab, loadRemovedMembers]);
+
+  async function changeMemberRole(member, nextRole) {
+    if (!isGm || !supabase) return;
+    setMemberBusy(member.user_id); setError(""); setNotice("");
+    const { error: roleError } = await supabase.rpc("set_campaign_member_role", { p_campaign_id: campaignId, p_user_id: member.user_id, p_role: nextRole });
+    setMemberBusy("");
+    if (roleError) { setError(roleError.message); return; }
+    setNotice(nextRole === "observer" ? "Agora essa pessoa acompanha como observadora." : "Agora essa pessoa joga como jogadora.");
+    await loadCampaign(true);
+  }
+
+  async function removeMember(member, name) {
+    if (!isGm || !supabase) return;
+    if (!window.confirm(`Remover ${name} da campanha? As fichas dela ficam com ela, mas saem da campanha. Ela só volta se você liberar.`)) return;
+    setMemberBusy(member.user_id); setError(""); setNotice("");
+    const { error: removeError } = await supabase.rpc("remove_campaign_member", { p_campaign_id: campaignId, p_user_id: member.user_id });
+    setMemberBusy("");
+    if (removeError) { setError(removeError.message); return; }
+    setNotice(`${name} foi removido da campanha.`);
+    await loadCampaign(true);
+    await loadRemovedMembers();
+  }
+
+  async function allowReturn(entry) {
+    if (!isGm || !supabase) return;
+    setMemberBusy(entry.user_id); setError(""); setNotice("");
+    const { error: allowError } = await supabase.rpc("allow_campaign_member_return", { p_campaign_id: campaignId, p_user_id: entry.user_id });
+    setMemberBusy("");
+    if (allowError) { setError(allowError.message); return; }
+    setNotice(`@${entry.username} pode voltar com o PIN.`);
+    await loadRemovedMembers();
+  }
+
   if (loading) return <section className="campaign-detail-page"><div className="panel campaign-detail-loading">Carregando campanha...</div></section>;
   if (!campaign) return <section className="campaign-detail-page"><Link to="/campaigns" className="campaign-detail-back"><ArrowLeft size={15}/> Campanhas</Link><div className="panel campaign-detail-loading" role="alert">{error || "Campanha não encontrada."}</div></section>;
 
@@ -234,7 +274,7 @@ export default function CampaignDetailPage() {
     {notice && <p className="campaign-detail-notice" role="status">{notice}</p>}{error && <p className="campaign-detail-error" role="alert">{error}</p>}
     <audio ref={audioRef} src={audioUrl || undefined} preload="auto" hidden onEnded={()=>isGm&&setPlaybackState(false)} />
     <nav className="campaign-detail-tabs" aria-label="Seções da campanha">
-      {["overview","maps","music","dice"].map((tab)=> <button type="button" key={tab} className={activeTab===tab?"campaign-tab active":"campaign-tab"} onClick={()=>setActiveTab(tab)}>{tab==="overview"?"Visão geral":tab==="maps"?"Mapas":tab==="music"?"Trilhas sonoras":"Dados"}</button>)}
+      {["overview","members","maps","music","dice"].map((tab)=> <button type="button" key={tab} className={activeTab===tab?"campaign-tab active":"campaign-tab"} onClick={()=>setActiveTab(tab)}>{tab==="overview"?"Visão geral":tab==="members"?"Participantes":tab==="maps"?"Mapas":tab==="music"?"Trilhas sonoras":"Dados"}</button>)}
     </nav>
 
     {activeTab==="overview" && <div className="campaign-overview-grid">
@@ -245,6 +285,23 @@ export default function CampaignDetailPage() {
       </section>
       <section className="panel campaign-overview-card"><p className="eyebrow">RECURSOS PREPARADOS</p><div><strong>{maps.length}</strong><span>Mapas salvos</span></div><div><strong>{tracks.length}</strong><span>Trilhas sonoras</span></div><div><strong>{campaign.campaign_members?.length ?? 0}</strong><span>Participantes</span></div></section>
     </div>}
+
+    {activeTab==="members" && <section className="campaign-resource-section">
+      <div className="campaign-resource-heading"><div><p className="eyebrow">O GRUPO</p><h2>Participantes</h2><p>{isGm?"Defina quem joga e quem apenas assiste, ou remova alguém da campanha.":"Quem faz parte desta aventura."}</p></div></div>
+      <div className="campaign-member-list">{[...(campaign.campaign_members ?? [])].sort((a,b)=>(a.role==="gm"?-1:b.role==="gm"?1:0)).map((member)=>{
+        const name = memberNames.get(member.user_id) || (member.user_id===user?.id ? "Você" : "Participante");
+        const RoleIcon = member.role==="gm" ? Crown : member.role==="observer" ? Eye : Swords;
+        return <article className="panel campaign-member-row" key={member.user_id}>
+          <span className="campaign-track-icon"><RoleIcon size={17}/></span>
+          <div className="campaign-track-copy"><strong>{name}{member.user_id===user?.id && member.role!=="gm" ? " (você)" : ""}</strong><small>{member.role==="gm"?"Mestre":member.role==="observer"?"Observador":"Jogador"}</small></div>
+          {isGm && member.role!=="gm" && <>
+            <button className="button button-secondary" type="button" disabled={memberBusy===member.user_id} onClick={()=>changeMemberRole(member, member.role==="observer"?"player":"observer")}>{member.role==="observer"?"Tornar jogador":"Tornar observador"}</button>
+            <button className="icon-button" type="button" disabled={memberBusy===member.user_id} onClick={()=>removeMember(member,name)} aria-label={`Remover ${name}`} title="Remover da campanha"><UserMinus size={15}/></button>
+          </>}
+        </article>;
+      })}</div>
+      {isGm && removedMembers.length>0 && <div className="campaign-removed-members"><p className="eyebrow">REMOVIDOS</p>{removedMembers.map((entry)=><article className="panel campaign-member-row" key={entry.user_id}><span className="campaign-track-icon"><UserMinus size={17}/></span><div className="campaign-track-copy"><strong>@{entry.username}</strong><small>Não consegue entrar com o PIN</small></div><button className="button button-secondary" type="button" disabled={memberBusy===entry.user_id} onClick={()=>allowReturn(entry)}><UserRoundCheck size={14}/> Permitir voltar</button></article>)}</div>}
+    </section>}
 
     {activeTab==="maps" && <section className="campaign-resource-section">
       <div className="campaign-resource-heading"><div><p className="eyebrow">CARTOGRAFIA DA AVENTURA</p><h2>Mapas da campanha</h2><p>{isGm?"Adicione mapas e escolha quando eles ficam visíveis para os jogadores.":"Mapas que o mestre disponibilizou para o grupo."}</p></div></div>

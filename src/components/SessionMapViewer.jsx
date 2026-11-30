@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Crosshair, Hand, MapPin, Pencil, Type, ZoomIn, ZoomOut, UserPlus, Users } from "lucide-react";
+import { Crosshair, Eraser, Hand, MapPin, Pencil, Trash2, Type, ZoomIn, ZoomOut, UserPlus, Users } from "lucide-react";
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const SHARED_SCALE = 1000;
 
-export default function SessionMapViewer({ url, title, annotations, tokens = [], availableCharacters = [], isGm, userId, canMoveOwnTokens = false, allowPlayerMovement = false, onTogglePlayerMovement, onAddToken, onMoveToken, viewport, onViewportChange, onCreateAnnotation }) {
+export default function SessionMapViewer({ url, title, annotations, tokens = [], availableCharacters = [], isGm, userId, canMoveOwnTokens = false, allowPlayerMovement = false, onTogglePlayerMovement, onAddToken, onMoveToken, onRemoveToken, onDeleteAnnotation, onClearAnnotations, viewport, onViewportChange, onCreateAnnotation }) {
   const svgRef = useRef(null);
+  const canvasRef = useRef(null);
+  const [canvasWidth, setCanvasWidth] = useState(1000);
   const drawingRef = useRef([]);
   const dragRef = useRef(null);
   const tokenDragRef = useRef(null);
@@ -22,8 +25,22 @@ export default function SessionMapViewer({ url, title, annotations, tokens = [],
     // Enquanto o mestre arrasta o mapa, a posição local manda; ignorar o eco do servidor evita tremidas.
     if (dragRef.current) return;
     setZoom(viewport?.zoom || 1);
-    setOffset({ x: viewport?.x || 0, y: viewport?.y || 0 });
-  }, [viewport?.zoom, viewport?.x, viewport?.y]);
+    setOffset({ x: ((viewport?.x || 0) * canvasWidth) / SHARED_SCALE, y: ((viewport?.y || 0) * canvasWidth) / SHARED_SCALE });
+  }, [viewport?.zoom, viewport?.x, viewport?.y, canvasWidth]);
+
+  // O deslocamento é compartilhado em milésimos da largura do mapa, não em pixels:
+  // assim todos veem o mesmo enquadramento, qualquer que seja o tamanho da tela.
+  useEffect(() => {
+    const element = canvasRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(([entry]) => setCanvasWidth(Math.max(1, entry.contentRect.width)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  function shareViewport(nextZoom, nextOffset) {
+    onViewportChange?.({ zoom: nextZoom, x: (nextOffset.x / canvasWidth) * SHARED_SCALE, y: (nextOffset.y / canvasWidth) * SHARED_SCALE });
+  }
 
   useEffect(() => {
     let active = true;
@@ -61,6 +78,16 @@ export default function SessionMapViewer({ url, title, annotations, tokens = [],
 
   function handlePointerDown(event) {
     if (saving) return;
+    if (isGm && tool === "erase") {
+      const annotationElement = event.target.closest?.("[data-annotation-id]");
+      const erasedToken = event.target.closest?.("[data-token-id]");
+      if (annotationElement) void onDeleteAnnotation?.(annotationElement.dataset.annotationId);
+      else if (erasedToken) {
+        const token = tokens.find((item) => item.id === erasedToken.dataset.tokenId);
+        if (token && window.confirm(`Tirar ${token.characters?.name || "este personagem"} do mapa?`)) void onRemoveToken?.(token.id);
+      }
+      return;
+    }
     const tokenElement = event.target.closest?.("[data-token-id]");
     if (tokenElement) {
       const token = tokens.find((item) => item.id === tokenElement.dataset.tokenId);
@@ -100,7 +127,7 @@ export default function SessionMapViewer({ url, title, annotations, tokens = [],
       const now = Date.now();
       if (now - lastViewportSyncRef.current >= 120) {
         lastViewportSyncRef.current = now;
-        onViewportChange?.({ zoom, ...nextOffset });
+        shareViewport(zoom, nextOffset);
       }
       return;
     }
@@ -125,7 +152,7 @@ export default function SessionMapViewer({ url, title, annotations, tokens = [],
       return;
     }
     if (!isGm) return;
-    if (dragRef.current) onViewportChange?.({ zoom, x: offset.x, y: offset.y });
+    if (dragRef.current) shareViewport(zoom, offset);
     dragRef.current = null;
     if (tool !== "draw" || !drawingRef.current.length) return;
     const points = drawingRef.current;
@@ -154,6 +181,7 @@ export default function SessionMapViewer({ url, title, annotations, tokens = [],
     { id: "marker", label: "Marcador", icon: MapPin },
     { id: "text", label: "Texto", icon: Type },
     { id: "draw", label: "Desenhar", icon: Pencil },
+    { id: "erase", label: "Borracha: clique numa anotação ou token para apagar", icon: Eraser },
   ];
 
   return (
@@ -163,10 +191,11 @@ export default function SessionMapViewer({ url, title, annotations, tokens = [],
         {isGm ? <div className="room-map-editor-toolbar">
           {tools.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={tool === id ? "active" : ""} onClick={() => setTool(id)} title={label} aria-label={label}><Icon size={15} /></button>)}
           <span className="room-map-toolbar-divider" />
-          <button type="button" onClick={() => { const next = clamp(zoom - 0.15, 0.5, 3); setZoom(next); onViewportChange?.({ zoom: next, x: offset.x, y: offset.y }); }} disabled={zoom <= 0.5} aria-label="Diminuir zoom"><ZoomOut size={15} /></button>
+          <button type="button" onClick={() => { const next = clamp(zoom - 0.15, 0.5, 3); setZoom(next); shareViewport(next, offset); }} disabled={zoom <= 0.5} aria-label="Diminuir zoom"><ZoomOut size={15} /></button>
           <span className="room-map-zoom-value">{Math.round(zoom * 100)}%</span>
-          <button type="button" onClick={() => { const next = clamp(zoom + 0.15, 0.5, 3); setZoom(next); onViewportChange?.({ zoom: next, x: offset.x, y: offset.y }); }} disabled={zoom >= 3} aria-label="Aumentar zoom"><ZoomIn size={15} /></button>
-          <button type="button" onClick={() => { setZoom(1); setOffset({ x: 0, y: 0 }); onViewportChange?.({ zoom: 1, x: 0, y: 0 }); }} title="Centralizar"><Crosshair size={15} /></button>
+          <button type="button" onClick={() => { const next = clamp(zoom + 0.15, 0.5, 3); setZoom(next); shareViewport(next, offset); }} disabled={zoom >= 3} aria-label="Aumentar zoom"><ZoomIn size={15} /></button>
+          <button type="button" onClick={() => { if (annotations.length && window.confirm("Apagar todas as anotações deste mapa?")) void onClearAnnotations?.(); }} disabled={!annotations.length} title="Apagar todas as anotações" aria-label="Apagar todas as anotações"><Trash2 size={15} /></button>
+          <button type="button" onClick={() => { setZoom(1); setOffset({ x: 0, y: 0 }); shareViewport(1, { x: 0, y: 0 }); }} title="Centralizar"><Crosshair size={15} /></button>
         </div> : <span className="room-readonly-note"><Crosshair size={14} /> {canMoveOwnTokens ? "Arraste seu personagem para movê-lo" : "Somente visualização"}</span>}
       </div>
       {isGm && <div className="room-map-token-controls">
@@ -184,7 +213,7 @@ export default function SessionMapViewer({ url, title, annotations, tokens = [],
         }}><UserPlus size={14} /> Adicionar</button>
         <button className="button button-secondary" type="button" onClick={() => onTogglePlayerMovement?.(!allowPlayerMovement)}><Users size={14} /> {allowPlayerMovement ? "Bloquear movimento dos jogadores" : "Permitir movimento dos jogadores"}</button>
       </div>}
-      <div className={"room-map-canvas" + (isGm ? " editable" : canMoveOwnTokens ? " token-interactive" : " readonly")} style={{ aspectRatio: dimensions.width + " / " + dimensions.height }}>
+      <div ref={canvasRef} className={"room-map-canvas" + (isGm ? (tool === "erase" ? " editable erasing" : " editable") : canMoveOwnTokens ? " token-interactive" : " readonly")} style={{ aspectRatio: dimensions.width + " / " + dimensions.height }}>
         <svg
           ref={svgRef}
           viewBox={`0 0 ${dimensions.width} ${dimensions.height}`}
@@ -203,9 +232,9 @@ export default function SessionMapViewer({ url, title, annotations, tokens = [],
             const payload = item.payload || {};
             const x = (payload.x || 0) * dimensions.width;
             const y = (payload.y || 0) * dimensions.height;
-            if (item.annotation_type === "marker") return <g key={item.id} transform={`translate(${x} ${y})`}><circle r={Math.max(12, dimensions.width * 0.012)} className="room-map-marker-dot" /><path d={`M 0 ${Math.max(12, dimensions.width * 0.012)} L 0 ${Math.max(25, dimensions.width * 0.025)}`} className="room-map-marker-stem" />{payload.label && <text x="16" y="5" className="room-map-label">{payload.label}</text>}</g>;
-            if (item.annotation_type === "text") return <text key={item.id} x={x} y={y} fill={payload.color || "#fff1d6"} className="room-map-text-note">{payload.text}</text>;
-            if (item.annotation_type === "drawing" && Array.isArray(payload.points)) return <polyline key={item.id} points={payload.points.map((point) => `${point.x * dimensions.width},${point.y * dimensions.height}`).join(" ")} fill="none" stroke={payload.color || "#e5b96f"} strokeWidth={payload.width || 4} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
+            if (item.annotation_type === "marker") return <g key={item.id} data-annotation-id={item.id} transform={`translate(${x} ${y})`}><circle r={Math.max(12, dimensions.width * 0.012)} className="room-map-marker-dot" /><path d={`M 0 ${Math.max(12, dimensions.width * 0.012)} L 0 ${Math.max(25, dimensions.width * 0.025)}`} className="room-map-marker-stem" />{payload.label && <text x="16" y="5" className="room-map-label">{payload.label}</text>}</g>;
+            if (item.annotation_type === "text") return <text key={item.id} data-annotation-id={item.id} x={x} y={y} fill={payload.color || "#fff1d6"} className="room-map-text-note">{payload.text}</text>;
+            if (item.annotation_type === "drawing" && Array.isArray(payload.points)) return <polyline key={item.id} data-annotation-id={item.id} points={payload.points.map((point) => `${point.x * dimensions.width},${point.y * dimensions.height}`).join(" ")} fill="none" stroke={payload.color || "#e5b96f"} strokeWidth={payload.width || 4} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
             return null;
           })}
           {tokens.map((token) => {

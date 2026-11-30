@@ -245,7 +245,7 @@ export default function CharacterSheetEditor({ systemName, value, onChange, disa
       : [["FOR", "Força"], ["DES", "Destreza"], ["CON", "Constituição"], ["INT", "Inteligência"], ["SAB", "Sabedoria"], ["CAR", "Carisma"]];
 
   return <div className="character-sheet-editor" aria-disabled={disabled}>
-    <div className="character-sheet-intro"><span className="eyebrow">MODELO DE FICHA</span><strong>{isOrder ? "Ordem Paranormal · Ficha de Agente" : isDnd ? "D&D 5ª edição · Ficha de Aventureiro" : "Tormenta20 · Ficha de Herói"}</strong><p>Preencha os dados do personagem. As informações serão salvas junto com a ficha.</p></div>
+    <div className="character-sheet-intro"><span className="eyebrow">MODELO DE FICHA</span><strong>{isOrder ? "Ordem Paranormal · Ficha de Agente" : isDnd ? "D&D 5ª edição · Ficha de Aventureiro" : (systemName || "").toLocaleLowerCase("pt-BR").includes("tormenta") ? "Tormenta20 · Ficha de Herói" : `Ficha genérica · ${systemName || "sistema personalizado"}`}</strong><p>Preencha os dados do personagem. As informações serão salvas junto com a ficha.</p></div>
     {isOrder ? <>
       <Section title="Identificação do agente">
         <Field label="Jogador" value={sheet.agent?.player} onChange={(v) => update("agent.player", v)} />

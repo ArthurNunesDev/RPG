@@ -114,7 +114,26 @@ export default function DicePage({ campaignId: campaignIdProp = "", embedded = f
     return () => { window.clearTimeout(timer); supabase.removeChannel(channel); };
   }, [scope, campaignId, loadHistory]);
 
-  function handleRoll() {
+  // Rolagem local: usada só enquanto a migração roll_dice (rolagem no servidor) não foi aplicada.
+  function rollLocally() {
+    const rollCount = mode === "normal" ? quantity : 2;
+    const rolls = Array.from({ length: rollCount }, () => ({ sides, value: rollDie(sides), kept: true }));
+    if (mode !== "normal") {
+      const keptIndex = rolls[0].value === rolls[1].value
+        ? 0
+        : mode === "advantage"
+          ? (rolls[0].value > rolls[1].value ? 0 : 1)
+          : (rolls[0].value < rolls[1].value ? 0 : 1);
+      rolls.forEach((die, index) => { die.kept = index === keptIndex; });
+    }
+    const sum = rolls.reduce((total, die) => total + (die.kept ? die.value : 0), 0);
+    const total = sum + Number(modifier || 0);
+    const modeLabel = mode === "advantage" ? " (vantagem)" : mode === "disadvantage" ? " (desvantagem)" : "";
+    const formula = `${mode === "normal" ? quantity : 1}d${sides}${modeLabel}${modifier >= 0 ? "+" : ""}${modifier || 0}`;
+    return { formula, rolls, total };
+  }
+
+  async function handleRoll() {
     if (!supabase || !user?.id || rolling || readOnly) return;
     if (scope === "campaign" && !campaignId) {
       setError("Selecione uma campanha para compartilhar a rolagem.");
@@ -122,36 +141,31 @@ export default function DicePage({ campaignId: campaignIdProp = "", embedded = f
     }
     setRolling(true); setError("");
     try {
-      const rollCount = mode === "normal" ? quantity : 2;
-      const rolls = Array.from({ length: rollCount }, () => ({ sides, value: rollDie(sides), kept: true }));
-      if (mode !== "normal") {
-        const keptIndex = rolls[0].value === rolls[1].value
-          ? 0
-          : mode === "advantage"
-            ? (rolls[0].value > rolls[1].value ? 0 : 1)
-            : (rolls[0].value < rolls[1].value ? 0 : 1);
-        rolls.forEach((die, index) => { die.kept = index === keptIndex; });
-      }
-      if (profile?.preferences?.soundEffects) { try { playRollSound(); } catch { /* Audio is optional. */ } }
-      const sum = rolls.reduce((total, die) => total + (die.kept ? die.value : 0), 0);
-      const total = sum + Number(modifier || 0);
-      const modeLabel = mode === "advantage" ? " (vantagem)" : mode === "disadvantage" ? " (desvantagem)" : "";
-      const formula = `${mode === "normal" ? quantity : 1}d${sides}${modeLabel}${modifier >= 0 ? "+" : ""}${modifier || 0}`;
-      const entry = { id: crypto.randomUUID(), formula, rolls, total, scope, campaign_id: campaignId || null, created_at: new Date().toISOString(), profiles: { username: profile?.username ?? "você" } };
-      setResult(entry);
-      supabase.from("roll_history").insert({
-        user_id: user.id,
-        campaign_id: campaignId || null,
-        scope,
-        formula,
-        rolls,
-        total,
-      }).select("id").single().then(({ error: insertError }) => {
-        if (insertError) setError(insertError.message);
-        else loadHistory(true);
+      if (profile?.preferences?.soundEffects) { try { playRollSound(); } catch { /* Áudio é opcional. */ } }
+      // O resultado é sorteado no banco, para que ninguém consiga forjar uma rolagem.
+      const { data, error: rollError } = await supabase.rpc("roll_dice", {
+        p_sides: sides,
+        p_quantity: mode === "normal" ? quantity : 1,
+        p_modifier: Number(modifier || 0),
+        p_mode: mode,
+        p_scope: scope,
+        p_campaign_id: campaignId || null,
       });
+      let entry = data;
+      if (rollError) {
+        const missingFunction = rollError.code === "PGRST202" || /roll_dice/.test(rollError.message ?? "") && /not find|does not exist/i.test(rollError.message ?? "");
+        if (!missingFunction) throw rollError;
+        const local = rollLocally();
+        const { data: inserted, error: insertError } = await supabase.from("roll_history")
+          .insert({ user_id: user.id, campaign_id: campaignId || null, scope, ...local })
+          .select("id, user_id, scope, formula, rolls, total, created_at").single();
+        if (insertError) throw insertError;
+        entry = inserted;
+      }
+      setResult({ ...entry, profiles: { username: profile?.username ?? "você" } });
+      void loadHistory(true);
     } catch (rollError) {
-      setError(rollError instanceof Error ? rollError.message : "Não foi possível rolar os dados.");
+      setError(rollError instanceof Error ? rollError.message : rollError?.message || "Não foi possível rolar os dados.");
     } finally { setRolling(false); }
   }
 

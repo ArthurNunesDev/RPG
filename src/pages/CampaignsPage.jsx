@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase.js";
+import { invokeRealmSessions } from "../lib/realmSessions.js";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import "../styles/campaigns.css";
 
@@ -216,9 +217,7 @@ export default function CampaignsPage() {
     if (!/^[A-Z0-9]{8}$/.test(normalizedPin)) { setError("Informe o PIN de 8 caracteres."); return; }
     setJoining(true); setError(""); setNotice("");
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("realm-sessions", { body: { action: "join", pin: normalizedPin } });
-      if (invokeError) throw invokeError;
-      if (data?.error) throw new Error(data.error);
+      const data = await invokeRealmSessions({ action: "join", pin: normalizedPin });
       if (!data?.session?.campaignId) throw new Error("A campanha da sessão não foi retornada.");
       setJoinPin("");
       await loadCampaigns();
@@ -235,12 +234,7 @@ export default function CampaignsPage() {
     setNotice("");
 
     try {
-      const { data, error: deleteError } = await supabase.functions.invoke("realm-sessions", {
-        body: { action: "delete-campaign", campaignId: campaign.id },
-      });
-
-      if (deleteError) throw deleteError;
-      if (data?.error) throw new Error(data.error);
+      const data = await invokeRealmSessions({ action: "delete-campaign", campaignId: campaign.id });
       if (data?.deleted !== true) throw new Error("A campanha não foi excluída.");
 
       setCampaigns((current) => current.filter((item) => item.id !== campaign.id));

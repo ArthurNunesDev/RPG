@@ -6,6 +6,7 @@ import {
   UserRound, Users, X, CheckCircle2, XCircle, LockKeyhole, Unlock,
 } from "lucide-react";
 import { supabase } from "../lib/supabase.js";
+import { invokeRealmSessions } from "../lib/realmSessions.js";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import PresenceTracker from "../components/PresenceTracker.jsx";
 import SessionMapViewer from "../components/SessionMapViewer.jsx";
@@ -169,7 +170,7 @@ export default function SessionPage() {
         { data: mapAnnotationData, error: mapAnnotationError },
         { data: mapTokenData, error: mapTokenError },
       ] = await Promise.all([
-        supabase.functions.invoke("realm-sessions", { body: { action: "info", sessionId } }),
+        invokeRealmSessions({ action: "info", sessionId }).then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
         supabase.from("session_messages").select("id, session_id, author_id, content, created_at").eq("session_id", sessionId).order("created_at", { ascending: false }).limit(150),
         supabase.from("session_map_states").select("session_id, campaign_id, active_map_id, is_open, allow_player_movement, view_zoom, view_offset_x, view_offset_y, updated_at").eq("session_id", sessionId).maybeSingle(),
         supabase.from("session_map_access_requests").select("id, session_id, campaign_id, map_id, user_id, status, requested_at").eq("session_id", sessionId).order("requested_at", { ascending: false }),
@@ -454,9 +455,7 @@ export default function SessionPage() {
     setBusyAction("leave");
     setError("");
     try {
-      const { data, error: actionError } = await supabase.functions.invoke("realm-sessions", { body: { action: "leave", sessionId } });
-      if (actionError) throw actionError;
-      if (data?.error) throw new Error(data.error);
+      await invokeRealmSessions({ action: "leave", sessionId });
       navigate("/campaigns", { replace: true });
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : "Não foi possível sair da mesa.");
@@ -621,6 +620,27 @@ export default function SessionPage() {
       .update({ x: position.x, y: position.y, updated_by: user.id, updated_at: new Date().toISOString() })
       .eq("id", tokenId);
     if (moveError) setError("Não foi possível mover o personagem: " + moveError.message);
+  }
+
+  async function handleDeleteAnnotation(annotationId) {
+    if (!supabase || !isGm || !annotationId) return;
+    const { error: deleteError } = await supabase.from("session_map_annotations").delete().eq("id", annotationId);
+    if (deleteError) setError("Não foi possível apagar a anotação: " + deleteError.message);
+    else await loadMapLayer();
+  }
+
+  async function handleClearAnnotations() {
+    if (!supabase || !isGm || !activeMap) return;
+    const { error: deleteError } = await supabase.from("session_map_annotations").delete().eq("session_id", sessionId).eq("map_id", activeMap.id);
+    if (deleteError) setError("Não foi possível apagar as anotações: " + deleteError.message);
+    else { setNotice("Anotações do mapa apagadas."); await loadMapLayer(); }
+  }
+
+  async function handleRemoveMapToken(tokenId) {
+    if (!supabase || !isGm || !tokenId) return;
+    const { error: deleteError } = await supabase.from("session_map_tokens").delete().eq("id", tokenId);
+    if (deleteError) setError("Não foi possível tirar o personagem do mapa: " + deleteError.message);
+    else await loadMapLayer();
   }
 
   async function handleDeleteMap(item) {
@@ -851,6 +871,9 @@ export default function SessionPage() {
               onTogglePlayerMovement={handleTogglePlayerMovement}
               onAddToken={handleAddMapToken}
               onMoveToken={handleMoveMapToken}
+              onRemoveToken={handleRemoveMapToken}
+              onDeleteAnnotation={handleDeleteAnnotation}
+              onClearAnnotations={handleClearAnnotations}
               viewport={{ zoom: Number(mapState?.view_zoom) || 1, x: Number(mapState?.view_offset_x) || 0, y: Number(mapState?.view_offset_y) || 0 }}
               onViewportChange={handleMapViewportChange}
               onCreateAnnotation={handleCreateMapAnnotation}

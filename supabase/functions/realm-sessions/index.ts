@@ -150,6 +150,7 @@ Deno.serve(async (request: Request) => {
         return respond({ error: "PIN não encontrado ou sessão encerrada." }, 404);
       }
       if (message.includes("INVALID_SESSION_DETAILS")) return respond({ error: "Não foi possível validar o acesso à sessão." }, 400);
+      if (message.includes("CAMPAIGN_ACCESS_REVOKED")) return respond({ error: "O mestre removeu você desta campanha. Peça para ele liberar seu retorno." }, 403);
       return respond({ error: "Não foi possível entrar na sessão." }, 500);
     }
 
